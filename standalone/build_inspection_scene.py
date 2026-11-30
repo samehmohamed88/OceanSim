@@ -1,6 +1,6 @@
 """Build a metric, Z-up shallow-water pile inspection scene using OpenUSD, NumPy, and Pillow.
 
-Run with an Isaac Sim Python or with usd-core, NumPy, and Pillow installed:
+Run in a Python environment with usd-core, NumPy, and Pillow installed:
     python build_inspection_scene.py /path/to/reef-inspection/reef-inspection.usda
 
 Choose a fresh output directory for the USD and its PNG textures. Place the ROV at (0, 0, 0)
