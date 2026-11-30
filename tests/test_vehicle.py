@@ -30,6 +30,19 @@ class VehicleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _principal_inertia(np.diag([1, 1, 3]))
 
+    def test_set_state_updates_origin_and_world_velocities_after_validating_input(self):
+        vehicle = UnderwaterVehicle.__new__(UnderwaterVehicle)
+        vehicle._initialized = True
+        vehicle._body = Mock()
+        with self.assertRaises(ValueError):
+            vehicle.set_state([0, 0, 0], angular_velocity_world_rad_s=[float("nan"), 1, 2])
+        vehicle._body.set_world_poses.assert_not_called()
+        vehicle.set_state([3, 4, 5], [0, 0, 0, 1], [1, 2, 3], [4, 5, 6])
+        pose = vehicle._body.set_world_poses.call_args.kwargs
+        np.testing.assert_array_equal(pose["positions"], [[3, 4, 5]])
+        np.testing.assert_array_equal(pose["orientations"], [[0, 0, 0, 1]])
+        np.testing.assert_array_equal(vehicle._body.set_velocities.call_args.args[0], [[1, 2, 3, 4, 5, 6]])
+
     def test_synchronized_frames_require_fresh_color_and_depth_for_every_view(self):
         # Independent render products may take a different number of steps to initialize.
         vehicle = UnderwaterVehicle.__new__(UnderwaterVehicle)

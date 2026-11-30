@@ -187,6 +187,22 @@ class UnderwaterVehicle:
         velocities = self._body.get_velocities()[0]
         return VehicleState(positions[0], orientations[0], velocities[:3], velocities[3:])
 
+    def set_state(
+        self, position_m, orientation_wxyz=(1, 0, 0, 0),
+        linear_velocity_world_m_s=(0, 0, 0), angular_velocity_world_rad_s=(0, 0, 0),
+    ):
+        """Set the body-origin pose and COM velocities between steps, e.g. after World.reset()."""
+        if not self._initialized:
+            raise RuntimeError("initialize vehicle before setting its state")
+        position = _vector(position_m, 3, "position")
+        orientation = _vector(orientation_wxyz, 4, "orientation")
+        if not np.isclose(np.linalg.norm(orientation), 1):
+            raise ValueError("orientation_wxyz must be a unit quaternion")
+        linear = _vector(linear_velocity_world_m_s, 3, "linear velocity")
+        angular = _vector(angular_velocity_world_rad_s, 3, "angular velocity")
+        self._body.set_world_poses(positions=position[None, :], orientations=orientation[None, :])
+        self._body.set_velocities(np.concatenate((linear, angular))[None, :])
+
     def apply_body_wrench(self, force_body_n, torque_body_nm):
         """Apply this step's force at the COM and torque about the COM, both in body axes."""
         from isaacsim.core.utils.rotations import quat_to_rot_matrix

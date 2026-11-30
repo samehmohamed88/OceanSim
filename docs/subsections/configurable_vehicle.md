@@ -20,6 +20,7 @@ vehicle = UnderwaterVehicle(
 )
 world.reset()
 vehicle.initialize()
+vehicle.set_state((0, 0, 1))  # Start from rest following any initialization steps.
 
 def apply_dynamics(dt):
     # The caller's controller and water model compute the combined body-frame
