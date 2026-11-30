@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import inspect
 import ipaddress
 import json
 import os
@@ -161,12 +162,21 @@ def validated_asset(args):
 
 
 def add_environment(stage, scene_path, origin):
-    from pxr import Usd, UsdGeom
+    from pxr import Usd, UsdGeom, UsdLux
 
     if scene_path:
         scene = Usd.Stage.Open(str(scene_path.resolve()))
         if not scene or not scene.GetDefaultPrim() or UsdGeom.GetStageUpAxis(scene) != UsdGeom.Tokens.z or abs(UsdGeom.GetStageMetersPerUnit(scene) - 1.0) > 1e-8:
             raise ValueError("--scene must have a default prim and Z-up metre coordinates")
+        # Kit's full GUI experience can start with a studio floor and lights.
+        # The external scene supplies its own terrain and, when authored, lighting.
+        for path in ("/Environment/ground", "/Environment/groundCollider"):
+            prim = stage.GetPrimAtPath(path)
+            if prim:
+                prim.SetActive(False)
+        template = stage.GetPrimAtPath("/Environment")
+        if template and any(prim.HasAPI(UsdLux.LightAPI) for prim in Usd.PrimRange(scene.GetDefaultPrim())):
+            template.SetActive(False)
         stage.OverridePrim("/World/Environment").GetReferences().AddReference(str(scene_path.resolve()))
     else:
         add_tank_targets(stage, origin)
@@ -218,7 +228,8 @@ def simulate(args, model, mounts, schedule, stop_requested):
         render_frozen = held_renderer(world, vehicle)
         frame_records.append(render_step(render_frozen, vehicle, FramesNotReady, args.output, 0, args.resolution))
         from inspection import save_overview
-        save_overview(render_frozen, initial["position_m"], model.center, args.output / "overview.png")
+        save_overview(render_frozen, initial["position_m"], model.center, args.output / "overview.png",
+                      wide=bool(args.scene))
         require_state(state_record(vehicle.state()), commanded_initial, "after initializing camera captures")
         commands = schedule[0]
         for step in range(1, args.steps + 1):
@@ -294,8 +305,10 @@ def main():
     # Kit processes sys.argv too. The R4 arguments have already been consumed.
     del sys.argv[1:]
     from isaacsim import SimulationApp
+    # Older Isaac releases cannot preserve a failed recording's status through fast shutdown.
+    fast_headless = not args.view and "exit_code" in inspect.signature(SimulationApp.close).parameters
     config = {"headless": args.view != "window", "renderer": "RayTracedLighting", "multi_gpu": False,
-              "fast_shutdown": False}
+              "fast_shutdown": fast_headless}
     experience = ""
     if args.view:
         config.update(hide_ui=False, width=1280, height=720, window_width=1440, window_height=900)
@@ -314,6 +327,7 @@ def main():
         stopped = True
 
     original_term = signal.signal(signal.SIGTERM, request_stop)
+    exit_code = 1
     try:
         if args.replay:
             desc_hash, _ = validated_asset(args)
@@ -323,6 +337,10 @@ def main():
             inspect_run(app, args, recorded, add_environment, lambda: stopped)
         else:
             simulate(args, model, mounts, schedule, lambda: stopped)
+        exit_code = 0
+    except KeyboardInterrupt:
+        exit_code = 130
+        raise
     except Exception:
         # Emit before shutdown: streaming Kit may spend minutes draining the renderer.
         traceback.print_exc()
@@ -330,7 +348,10 @@ def main():
         raise
     finally:
         signal.signal(signal.SIGTERM, original_term)
-        app.close()
+        if fast_headless:
+            app.close(exit_code=exit_code)
+        else:
+            app.close()
 
 
 if __name__ == "__main__":

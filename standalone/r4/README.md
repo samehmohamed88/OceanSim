@@ -45,22 +45,32 @@ python standalone/r4/export_cad.py --step /path/to/r4-sealed-boxes-installed.ste
 
 ## Launch and verify
 
-Run from the checkout. Replace the three input paths below with the local inputs.
+Run from the checkout. Generate a shallow pier scene with
+a rippled surface, sand, vegetation and steel piles. Keep the USD and the
+three generated textures together. The R4 starts at the origin facing the piles.
+Replace the model, descriptor and vehicle asset paths with the local inputs.
 
 ```sh
+python3.11 -m venv /tmp/oceansim-scene
+/tmp/oceansim-scene/bin/python -m pip install usd-core numpy pillow
+/tmp/oceansim-scene/bin/python standalone/build_inspection_scene.py \
+  standalone/r4/private/pier/scene.usda
+
 "$ISAAC_ROOT/python.sh" standalone/r4/run_r4.py \
   --model-root /path/to/r4-sim-work \
   --description /path/to/r4-description.json \
   --asset /path/to/r4.usd \
+  --scene standalone/r4/private/pier/scene.usda \
   --output standalone/r4/runs/first-run \
   --steps 60 --hz 60 --capture-every 15 --resolution 640 480
 
-"$ISAAC_ROOT/python.sh" standalone/r4/check_run.py standalone/r4/runs/first-run --targets
+"$ISAAC_ROOT/python.sh" standalone/r4/check_run.py standalone/r4/runs/first-run
 ```
 
-The default scene has a red forward target, green lower target and blue upper
-target. The target check verifies image dimensions, timestamps, camera assignment
-and stereo disparity. Each `step-*` directory contains four PNGs. `motion.jsonl`
+For camera calibration, omit `--scene` and record to a new directory. This selects
+a red forward target, green lower target and blue upper target. Pass `--targets`
+to `check_run.py` for that recording to check camera assignment and stereo disparity.
+Each `step-*` directory contains four PNGs. `motion.jsonl`
 records the post-step vehicle pose and velocity, normalized motor inputs, individual
 forces, and applied body-frame force and torque about the center of gravity.
 `run.json` lists camera extrinsics, input digest, model settings and image paths.
@@ -116,6 +126,7 @@ monitor, open its run directory with the corresponding description and asset.
 ```sh
 "$ISAAC_ROOT/python.sh" standalone/r4/run_r4.py \
   --description /path/to/r4-description.json --asset /path/to/r4.usdc \
+  --scene standalone/r4/private/pier/scene.usda \
   --replay standalone/r4/runs/first-run --view window
 ```
 
@@ -137,8 +148,9 @@ from the client. Limit access to the intended LAN. Open the NVIDIA Isaac Sim
 WebRTC Streaming Client on the Mac and enter the simulation host's LAN address.
 [NVIDIA streaming client instructions](https://docs.isaacsim.omniverse.nvidia.com/latest/installation/manual_livestream_clients.html)
 
-Once the recording finishes, the viewport opens on the R4. Orbit with the
-ordinary Isaac viewport controls. **Replay recorded run** moves the R4 through
-the recorded physics trajectory and shows the most recent synchronized camera
-capture at each replay position. **Frame R4** restores the external view.
+The viewport opens at the initial pose with the four camera views in the right
+panel. Orbit with the ordinary Isaac viewport controls. **Replay** moves the R4
+along its recorded trajectory and displays the corresponding camera captures.
+**Home** returns the vehicle, exterior view and cameras to the start.
+**Frame R4** centers the exterior view on the current vehicle pose.
 **End session**, closing Isaac, or Ctrl-C in its terminal ends the process.
