@@ -159,8 +159,17 @@ class UW_Camera(Camera):
             f"[{self._name}] Initialized successfully. Data writing: {self._writing}"
         )
 
+    def reference_time(self):
+        """Return this render product's rational ReferenceTime, or None during warmup."""
+        data = self._fabric_time_annotator.get_data()
+        if data is None or len(data) == 0:
+            return None
+        numerator = int(data["referenceTimeNumerator"])
+        denominator = int(data["referenceTimeDenominator"])
+        return (numerator, denominator) if denominator > 0 else None
+
     def render(self):
-        """Process and display a single frame with underwater effects.
+        """Process one frame and return its underwater RGBA pixels, or None during warmup.
 
         Note:
             - Updates viewport display if enabled
@@ -168,8 +177,9 @@ class UW_Camera(Camera):
         """
         raw_rgba = self._rgba_annot.get_data()
         depth = self._depth_annot.get_data()
-        if raw_rgba.size == 0:
-            return
+        width, height = self.get_resolution()
+        if raw_rgba.shape != (height, width, 4) or depth.shape != (height, width):
+            return None
 
         uw_image = wp.zeros_like(raw_rgba)
         wp.launch(
@@ -220,6 +230,7 @@ class UW_Camera(Camera):
             )
 
         self._id += 1
+        return self._uw_frame
 
     def _build_pointcloud(self, stride: int = 4) -> np.ndarray:
         """Build a downsampled XYZ point cloud from the degraded depth frame.

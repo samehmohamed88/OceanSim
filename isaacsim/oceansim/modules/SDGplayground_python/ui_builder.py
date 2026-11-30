@@ -34,7 +34,6 @@ class UIBuilder:
         self._doc_link =  EXTENSION_LINK
         self._overview = EXTENSION_DESCRIPTION
         self._extension_path = get_extension_path(self._ext_id)
-        self._oceansim_assets_path = get_oceansim_assets_path()
         # UI frames created
         self.frames = []
         # UI elements created using a UIElementWrapper instance
@@ -106,6 +105,7 @@ class UIBuilder:
         Build a custom UI tool to run your extension.
         This function will be called any time the UI window is closed and reopened.
         """
+        oceansim_assets_path = get_oceansim_assets_path()
         setup_ui_headers(
             ext_id=self._ext_id,
             file_path=self._file_path,
@@ -123,7 +123,7 @@ class UIBuilder:
                 self.scene_path_field = str_builder(
                     label='Path to USD',
                     tooltip='Input the path to your terrain scene file',
-                    default_val=self._oceansim_assets_path + "/sample_sdg/terrains_3x3/rocky_trail_8k/rocky_trail_8k.usd",
+                    default_val=oceansim_assets_path + "/sample_sdg/terrains_3x3/rocky_trail_8k/rocky_trail_8k.usd",
                     use_folder_picker=True,
                     folder_button_title='Select USD',
                     folder_dialog_title='Select USD scene to import',
@@ -131,7 +131,7 @@ class UIBuilder:
                 self.object_folder_field = str_builder(
                     label="Object Folder",
                     tooltip="Directory containing object assets for randomization",
-                    default_val=self._oceansim_assets_path + "/sample_sdg/objects/sea_urchin/",
+                    default_val=oceansim_assets_path + "/sample_sdg/objects/sea_urchin/",
                     use_folder_picker=True,
                     folder_button_title="Select Object Folder",
                     folder_dialog_title="Select folder with object assets",
@@ -161,7 +161,7 @@ class UIBuilder:
                 self.distractor_folder_field = str_builder(
                     label="Distractor Folder",
                     tooltip="Directory containing distractor assets for randomization",
-                    default_val=self._oceansim_assets_path + "/sample_sdg/objects/OceanRealm",
+                    default_val=oceansim_assets_path + "/sample_sdg/objects/OceanRealm",
                     use_folder_picker=True,
                     folder_button_title="Select Distractor Folder",
                     folder_dialog_title="Select folder with distractor assets",

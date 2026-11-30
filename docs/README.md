@@ -55,6 +55,7 @@ Towards scaling marine perception with synthetic data, we are now bringing Ocean
 We divide the documentation into four parts:
 - [Installation](subsections/installation.md)
 - [Running OceanSim](subsections/running_example.md)
+- [Mount cameras and drive your own vehicle](subsections/configurable_vehicle.md)
 - [ROS 2](subsections/ros2.md) [❗NEW❗]
 - [Building Your Own Digital Twins with OceanSim](subsections/building_own_digital_twin.md)
 - [Underwater SDG using standalone scripts](subsections/running_sdg_example.md) [❗NEW❗]
