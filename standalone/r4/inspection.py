@@ -123,7 +123,7 @@ def inspect_run(app, args, recorded, add_environment, stop_requested):
                             ui.Label(title, height=18)
                             provider = ui.ByteImageProvider()
                             providers[camera] = provider
-                            ui.ImageWithProvider(provider, fill_policy=ui.FillPolicy.PRESERVE_ASPECT_FIT)
+                            ui.ImageWithProvider(provider)
     frame_vehicle()
     show_current_images(steps)
     captured_steps = sorted(keyframes)

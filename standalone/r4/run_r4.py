@@ -9,6 +9,7 @@ import signal
 import subprocess
 from pathlib import Path
 import sys
+import traceback
 
 
 def parse_args():
@@ -322,6 +323,11 @@ def main():
             inspect_run(app, args, recorded, add_environment, lambda: stopped)
         else:
             simulate(args, model, mounts, schedule, lambda: stopped)
+    except Exception:
+        # Emit before shutdown: streaming Kit may spend minutes draining the renderer.
+        traceback.print_exc()
+        sys.stderr.flush()
+        raise
     finally:
         signal.signal(signal.SIGTERM, original_term)
         app.close()
