@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, Vt
 
 
 def write_png(path, rgb):
@@ -230,6 +230,10 @@ def build_scene(output, *, include_piles=True):
     stage.GetPrimAtPath("/Shallows/Structure").SetActive(include_piles)
     stones(stage, rng, rocks)
     grass(stage, rng, leaves)
+    for solid in (stage.GetPrimAtPath("/Shallows/Seabed/Sand"),
+                  stage.GetPrimAtPath("/Shallows/Seabed/Stones"),
+                  *stage.GetPrimAtPath("/Shallows/Structure").GetChildren()):
+        UsdPhysics.CollisionAPI.Apply(solid)
     # Skylight scattered through the water fills shadows throughout the inspection area.
     sky = UsdLux.DomeLight.Define(stage, "/Shallows/Lights/Skylight")
     sky.CreateIntensityAttr(780)
