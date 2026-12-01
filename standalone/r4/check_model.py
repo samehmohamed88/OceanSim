@@ -13,11 +13,12 @@ def main():
     args = parser.parse_args()
     sys.path.insert(0, args.model_root)
     from r4_model import R4Model, camera_mounts, read_description, rotation_matrix
+    from pilot_dynamics import PilotController
     from r4sim import thrust
 
     desc = read_description(args.description)
     model = R4Model(desc)
-    inert = SimpleNamespace(orientation_wxyz=[1., 0., 0., 0.], linear_velocity_world_m_s=np.zeros(3),
+    inert = SimpleNamespace(position_m=np.zeros(3), orientation_wxyz=[1., 0., 0., 0.], linear_velocity_world_m_s=np.zeros(3),
                             angular_velocity_world_rad_s=np.zeros(3))
     zero = model.command_vector({})
     force_at_rest, moment_at_rest, _ = model.forces(inert, zero)
@@ -40,6 +41,20 @@ def main():
     np.testing.assert_allclose(moment, np.cross(model.cb - model.cg, force), atol=1e-9)
     assert np.dot(rotation @ (force_dragged-force), tilted.linear_velocity_world_m_s) < 0
     assert np.dot(rotation @ (moment_dragged-moment), tilted.angular_velocity_world_rad_s) < 0
+    # Level-trim is opt-in. At rest the real thrusters should exactly support
+    # wet weight with zero resultant moment after the virtual change in trim.
+    original_cb = model.cb.copy()
+    raw_pilot = PilotController(model)
+    pilot = PilotController(model, level_trim=True)
+    np.testing.assert_array_equal(raw_pilot.trim_offset_m, np.zeros(3))
+    np.testing.assert_array_equal(model.cb, original_cb)
+    hover = pilot.commands(inert, [0, 0, 0, 0], 1/60)
+    force, moment, _ = pilot.model.forces(inert, hover)
+    np.testing.assert_allclose(force, [0, 0, model.mass * model.gravity], atol=1e-8)
+    np.testing.assert_allclose(moment, np.zeros(3), atol=1e-8)
+    for axis in (0, 2, 3):
+        drive = pilot.commands(inert, np.eye(4)[axis], 1/60)
+        assert np.max(np.abs(drive)) <= 1 and not np.allclose(hover, drive)
     mounts = camera_mounts(desc, (640, 480))
     positions = {m["name"]: np.array(m["position_m"]) for m in mounts}
     np.testing.assert_allclose(np.linalg.norm(positions["camera_stereo_port"] - positions["camera_stereo_starboard"]),
@@ -48,7 +63,7 @@ def main():
         offset = np.array(mount["position_m"]) - optics["lens_front_m"]
         assert np.dot(offset, mount["forward"]) > max(row["leaves_m"] for row in optics["looks_through"])
         np.testing.assert_allclose(np.dot(mount["forward"], mount["up"]), 0)
-    print(f"{model.ids}: checked all isolated forward/reverse forces, hydrostatics, drag and four cameras")
+    print(f"{model.ids}: checked forward/reverse forces, hydrostatics, pilot trim, drag and four cameras")
 
 
 if __name__ == "__main__":

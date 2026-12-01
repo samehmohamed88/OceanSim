@@ -1,8 +1,8 @@
 # Two-box R4 underwater simulation
 
-This headless example loads the external two-box R4 visual assembly and applies the
-vehicle's `r4sim.thrust` model at each physics step. It records the stereo, upward,
-and downward underwater cameras at the same simulation pose.
+This example loads the external two-box R4 assembly and applies its
+`r4sim.thrust` model at each physics step. Drive it with a keyboard and four
+live cameras, or record a repeatable run and inspect it later.
 
 ## Inputs
 
@@ -118,6 +118,46 @@ python standalone/r4/check_model.py --model-root /path/to/r4-sim-work --descript
   calibration inputs. The default image size is 640 × 480, with 4:3 framing.
 
 ## Inspect the vehicle on a monitor or from a Mac
+
+### Drive with a keyboard
+
+Start the pilot on the simulation host. Generate the pier scene as described
+above to include collisions with the piles, braces, rocks and sand.
+
+```sh
+"$ISAAC_ROOT/python.sh" standalone/r4/run_r4.py \
+  --model-root /path/to/r4-sim-work \
+  --description /path/to/r4-description.json --asset /path/to/r4.usdc \
+  --scene standalone/r4/private/pier/scene.usda \
+  --pilot --view window --resolution 320 240 \
+  --level-trim --pilot-height-limits -0.53 0.85
+```
+
+To drive from a Mac, replace `--view window` with `--view webrtc --lan-ip`
+followed by the host's private LAN address. Connect to the stream and click inside
+the viewport. Live piloting starts automatically. Holding keys requests movement,
+and releasing them requests zero speed. The panel updates both stereo feeds and
+the up and down cameras from the current simulation. The exterior camera follows the R4.
+
+| Keys | Action |
+| --- | --- |
+| W / S | Forward / back |
+| A / D | Strafe left / right |
+| Q / E | Turn left / right |
+| R / F | Rise / descend |
+| Space or **Brake** | Clear held movement commands and brake |
+| Home or **Reset** | Return to the starting pose and reframe |
+
+The pilot converts speed requests into signed thrust from the enabled motors.
+The six-motor configuration supports independent strafing. The four-motor
+configuration uses its horizontal pair for forward motion and turning.
+Pitch is coupled to translation in this layout. The optional `--level-trim`
+shifts the modeled center of buoyancy fore or aft to balance pitch at stationary
+level hover. Omit the flag for the descriptor's original trim. The optional
+height limits bound commanded center-of-mass height in world metres. The limits
+in the example suit the shallow pier. The vehicle's actual pose follows physics.
+
+### Review a recording
 
 The initial `overview.png` is a 960 × 720 external render of the assembly. To
 orbit around the R4 and replay an existing recording on the simulation host's

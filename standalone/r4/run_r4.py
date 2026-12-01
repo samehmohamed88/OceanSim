@@ -1,15 +1,17 @@
-"""Run the two-box R4 in Isaac Sim 5.0 and record synchronized underwater images."""
+"""Drive the R4 live in Isaac Sim or record and replay synchronized underwater images."""
 
 import argparse
 import hashlib
 import inspect
 import ipaddress
 import json
+import math
 import os
 import signal
 import subprocess
 from pathlib import Path
 import sys
+import time
 import traceback
 
 
@@ -21,6 +23,11 @@ def parse_args():
     run = parser.add_mutually_exclusive_group(required=True)
     run.add_argument("--output", type=Path, help="record to a new or empty run directory")
     run.add_argument("--replay", type=Path, help="view an existing, verified recording with --view")
+    run.add_argument("--pilot", action="store_true", help="drive with a keyboard and watch four live underwater cameras")
+    parser.add_argument("--level-trim", action="store_true",
+                        help="simulate a fore/aft buoyancy adjustment for level hover during keyboard piloting")
+    parser.add_argument("--pilot-height-limits", type=float, nargs=2, metavar=("MIN_Z", "MAX_Z"),
+                        help="limit the pilot's commanded center-of-mass height, in world metres")
     parser.add_argument("--scene", type=Path, help="optional Z-up, metre environment USD, in world coordinates")
     parser.add_argument("--start-position", nargs=3, type=float, metavar=("X", "Y", "Z"), default=(0, 0, 0))
     parser.add_argument("--steps", type=int, default=60)
@@ -40,6 +47,16 @@ def parse_args():
                         help="keep the R4 open for orbit and recorded motion review")
     parser.add_argument("--lan-ip", help="private IPv4 address of the simulation host to advertise to the WebRTC client")
     args = parser.parse_args()
+    if args.pilot and not args.view:
+        parser.error("--pilot requires --view window or --view webrtc")
+    if args.pilot and (args.commands or args.sequence):
+        parser.error("--pilot takes motor requests from the keyboard")
+    if args.level_trim and not args.pilot:
+        parser.error("--level-trim requires --pilot")
+    if args.pilot_height_limits is not None:
+        lower, upper = args.pilot_height_limits
+        if not args.pilot or not (math.isfinite(lower) and math.isfinite(upper) and lower < upper):
+            parser.error("--pilot-height-limits requires --pilot and two finite, increasing heights")
     if args.view == "webrtc":
         try:
             address = ipaddress.IPv4Address(args.lan_ip)
@@ -182,10 +199,9 @@ def add_environment(stage, scene_path, origin):
         add_tank_targets(stage, origin)
 
 
-def simulate(args, model, mounts, schedule, stop_requested):
+def prepare_vehicle(args, model, mounts, rendering_dt=None):
     import isaacsim
     import omni.kit.app
-    from r4_state import held_renderer, initial_state, require_state, state_record
 
     # Make this checkout available even when it is outside Isaac's extension folders.
     # The upstream camera implementation uses Isaac's camera and Replicator extensions.
@@ -201,8 +217,8 @@ def simulate(args, model, mounts, schedule, stop_requested):
     from isaacsim.core.api import World
     from isaacsim.oceansim.vehicles import CameraMount, FramesNotReady, UnderwaterVehicle
 
-    desc_hash, asset_hash = validated_asset(args)
-    world = World(stage_units_in_meters=1.0, physics_dt=1 / args.hz, rendering_dt=1 / args.hz)
+    world = World(stage_units_in_meters=1.0, physics_dt=1 / args.hz,
+                  rendering_dt=1 / args.hz if rendering_dt is None else rendering_dt)
     world.get_physics_context().set_gravity(-model.gravity)
     add_environment(world.stage, args.scene, args.start_position)
     vehicle = UnderwaterVehicle(
@@ -211,6 +227,14 @@ def simulate(args, model, mounts, schedule, stop_requested):
         center_of_mass_m=model.cg, inertia_kg_m2=model.inertia, position_m=args.start_position,
         collision_size_m=model.size, collision_center_m=model.center,
     )
+    return world, vehicle, FramesNotReady
+
+
+def simulate(args, model, mounts, schedule, stop_requested):
+    from r4_state import held_renderer, initial_state, require_state, state_record
+
+    desc_hash, asset_hash = validated_asset(args)
+    world, vehicle, FramesNotReady = prepare_vehicle(args, model, mounts)
     world.reset()
     vehicle.initialize()
     # World.reset() can step a newly-created free body under gravity during startup.
@@ -300,7 +324,8 @@ def main():
         desc = read_description(args.description)
         model = R4Model(desc, args.drag_cd, args.translational_drag, args.rotational_drag)
         mounts = camera_mounts(desc, args.resolution)
-        schedule = command_schedule(args, model)
+        if not args.pilot:
+            schedule = command_schedule(args, model)
 
     # Kit processes sys.argv too. The R4 arguments have already been consumed.
     del sys.argv[1:]
@@ -319,6 +344,10 @@ def main():
         prefix = "--/exts/omni.kit.livestream.app/primaryStream/"
         config["extra_args"] = [prefix + "publicIp=" + args.lan_ip, prefix + "signalPort=49100",
                                 prefix + "streamPort=47998", "--/app/window/drawMouse=true"]
+    if args.pilot:
+        # The full GUI can asynchronously replace SimulationApp's initial stage
+        # with an empty studio stage, invalidating already-created physics handles.
+        config.setdefault("extra_args", []).append("--/isaac/startup/create_new_stage=false")
     app = SimulationApp(config, experience=experience)
     stopped = False
 
@@ -335,6 +364,23 @@ def main():
                 raise ValueError("recording and selected vehicle description differ")
             from inspection import inspect_run
             inspect_run(app, args, recorded, add_environment, lambda: stopped)
+        elif args.pilot:
+            import omni.kit.app
+            from omni.kit.viewport.utility import get_active_viewport
+            from live_pilot import run_live
+            deadline = time.monotonic() + 150
+            while app.is_running() and not stopped:
+                app.update()
+                viewport = get_active_viewport()
+                if (omni.kit.app.get_app().is_app_ready() and viewport is not None
+                        and viewport.frame_info.get("viewport_handle") is not None):
+                    break
+                if time.monotonic() > deadline:
+                    raise RuntimeError("Isaac's interactive viewport did not become ready")
+            if stopped or not app.is_running():
+                return
+            validated_asset(args)
+            run_live(app, args, model, mounts, lambda: stopped)
         else:
             simulate(args, model, mounts, schedule, lambda: stopped)
         exit_code = 0
